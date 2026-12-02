@@ -1,0 +1,9 @@
+# Target environment: Python 3.8, existing compatible NVIDIA PyTorch / torchvision pair.
+# Install torch and torchvision independently (use your working GPU versions).
+streamlit==1.40.1
+numpy>=1.24,<2.0
+Pillow==10.4.0
+pytest>=7.0,<9.0
+tqdm>=4.0
+# Needed only for prepare_bcss.py (not for the 4-page Streamlit GUI):
+datasets>=2.19,<3.0

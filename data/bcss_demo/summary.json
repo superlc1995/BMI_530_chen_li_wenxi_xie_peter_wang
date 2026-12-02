@@ -1,0 +1,34 @@
+{
+  "source": "MedOtter/BCSS",
+  "seed": 42,
+  "patch_size": 512,
+  "stride": 512,
+  "min_valid_fraction": 0.1,
+  "counts": {
+    "train": 100,
+    "val": 20,
+    "test": 50
+  },
+  "eligible_patches": {
+    "train": 6464,
+    "val": 1171,
+    "test": 1415
+  },
+  "initial_training_patches": 20,
+  "initial_training_is_subset_of_train": true,
+  "num_patients": 151,
+  "patients_per_split": {
+    "val": 23,
+    "test": 23,
+    "train": 105
+  },
+  "classes": [
+    "tumor",
+    "stroma",
+    "immune",
+    "necrosis",
+    "other"
+  ],
+  "ignore_id": 255,
+  "label_mapping": "See labels.py; project-specific grouping, not original benchmark"
+}

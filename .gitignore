@@ -1,0 +1,15 @@
+# Python temporary files
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local environments and secrets
+.env
+.env.*
+.venv/
+.streamlit/secrets.toml
+
+# System and editor files
+.DS_Store
+.vscode/
+.idea/

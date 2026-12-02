@@ -1,0 +1,5 @@
+# Streamlit 1.40.1 supports Python 3.8 (older segmentation conda environment).
+# This is a classroom prototype: no need to upgrade your existing torch/torchvision.
+streamlit==1.40.1
+# Torch + torchvision must remain a compatible pair. Install them separately.
+# For Python 3.8, retain Pillow 10.4.0 that fixed the Hugging Face EXIF decoding issue.
