@@ -102,7 +102,7 @@ def result_rows(scores):
             for name in CLASS_NAMES]
 
 
-# Create downloadable CSV content without a temporary file.
+# Create downloadable CSV content 
 def csv_bytes(rows):
     if not rows:
         return b''

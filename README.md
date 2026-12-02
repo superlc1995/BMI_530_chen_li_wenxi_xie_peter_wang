@@ -1,114 +1,228 @@
-# PathoSeg — Refactored Streamlit App (BMI 530)
+# PathoSeg
 
-This is a **presentation-friendly refactor** of the previous PathoSeg web app. Its research objective and behavior are the same: five-class histopathology tissue segmentation on BCSS patches with a **ResNet18 U-Net**, user-provided image/mask ZIPs, fine-tuning, held-out testing, and downloadable predictions.
+**Interactive histopathology tissue segmentation, fine-tuning, and evaluation**  
+*BMI 530 · Software Development in Biomedical Informatics · Stony Brook University*  
+**Project team:** Chen Li, Wenxi Xie, Peter Wang
 
-**What changed:** the old ~420-line `app.py` has been replaced with a ~52-line entry point. Four small page modules now implement each user workflow. Shared GUI components, background-job management, and local-data checks are separate files. There is a companion [classroom walkthrough](CLASSROOM_CODE_WALKTHROUGH.md).
+PathoSeg is a browser-based application for **multiclass semantic segmentation of breast cancer histopathology images**. It combines a **ResNet18 U-Net** model with a **Streamlit** interface so researchers can upload pathology patches, generate tissue masks, fine-tune a model on their own labeled images, compare checkpoints on held-out test data, and export the results—without editing training scripts.
 
-**What did not change:** `model.py`, `dataset.py`, `labels.py`, `metrics.py`, `preprocessing.py`, `train.py`, `train_worker.py`, `app_services.py`, `upload_utils.py`, `predict.py`, `compare_checkpoints.py`, and `prepare_bcss.py` are byte-for-byte copies from the working previous project. This preserves **checkpoint architecture, mask labels, training behavior, CLI entry points, and exported result formats**.
+> **Research/education prototype.** PathoSeg is not validated for diagnosis or clinical decision-making. It operates on image **patches**, not entire whole-slide images (WSIs).
 
-## 1. Understand the files
+## Features
 
-```text
-PathoSeg_Refactored/
-├── app.py                         # 52 lines: the main Streamlit navigation
-├── pathoseg_ui/
-│   ├── config.py                  # paths for datasets, GUI jobs, test outputs
-│   ├── widgets.py                 # model dropdown, image display, helpers
-│   ├── jobs.py                    # launch/monitor training worker
-│   ├── data_sources.py            # local demo split and duplicate checks
-│   └── pages/
-│       ├── segmentation.py        # upload ONE image → predict → show mask
-│       ├── fine_tuning.py         # upload labeled TRAIN set → train
-│       ├── evaluation.py          # upload held-out TEST set → Dice/IoU
-│       └── batch_processing.py    # upload image ZIP → export mask ZIP
-├── model.py                       # unchanged ResNet18 U-Net
-├── dataset.py                     # unchanged PatchDataset
-├── labels.py                      # unchanged five-class BCSS mapping
-├── preprocessing.py               # unchanged input normalization
-├── metrics.py                     # unchanged Dice/IoU via confusion matrix
-├── app_services.py                # unchanged model inference and results
-├── upload_utils.py                # unchanged safe ZIP + mask validation
-├── train_worker.py                # unchanged separate training process
-├── train.py, predict.py, ...      # unchanged CLI commands
-├── scripts/make_demo_zips.py      # generate GUI uploads from prepared BCSS
-└── tests/                         # original 17 + 4 refactor regression tests
+| Workflow | What you can do | Input | Output |
+| --- | --- | --- | --- |
+| **Segmentation** | Select a checkpoint and segment a single H&E patch | PNG/JPG/TIFF | Class-ID mask, color mask, overlay |
+| **Fine-Tuning** | Continue training from an existing checkpoint | Paired image + mask ZIP; optional validation ZIP | New checkpoint, training progress and validation metrics |
+| **Evaluation** | Compare one or more checkpoints on the same labeled test data | Test image + mask ZIP | Mean/per-class Dice and IoU; CSV/JSON report |
+| **Batch Processing** | Segment multiple unlabeled patches | Image-only ZIP, up to 100 images | ZIP of predictions and overlays |
+
+The interface supports both **browser uploads** and optional **locally prepared BCSS splits**. The original image, colored prediction, and overlay can be inspected side by side.
+
+## How it works
+
+```mermaid
+flowchart TD
+    U[Researcher in browser] --> S[Streamlit interface]
+    S --> D[Data upload and validation]
+    D --> I[Inference service]
+    D --> T[Fine-tuning worker]
+    D --> E[Evaluation service]
+    I --> M[ResNet18 U-Net]
+    T --> M
+    E --> M
+    I --> O[Mask and overlay export]
+    T --> C[Saved checkpoints and progress]
+    E --> R[Dice / IoU reports]
 ```
 
-The nested `pathoseg_ui/pages/` folder is intentional: Streamlit automatically discovers a **top-level** `pages/` folder, which would otherwise create a second navigation menu. `app.py` is our single place for routing.
+The UI and model code are separate: `app.py` handles navigation; `pathoseg_ui/pages/` contains the four user workflows; `app_services.py` handles inference and evaluation; `train_worker.py` performs training in a separate process so Streamlit page reruns do not restart it.
 
-## 2. Install without losing existing trained models
+## Quick start
 
-**Your original work lives in** `data/bcss_demo/`, `runs/initial20/best.pt`, and `runs/live100/best.pt`. **Do not delete or overwrite these directories.** Neither dataset patches nor checkpoints are included in this ZIP.
+### 1. Get the source code
 
-If the ZIP file is in `/data/superlc/BMI530`, on your server:
+The repository currently stores the application in a `PathoSeg_Refactored/` subdirectory. From the **repository root**:
 
 ```bash
-cd /data/superlc/BMI530
-unzip PathoSeg_Refactored.zip
-cd pathoseg_bcss_two_stage_demo
-cp app.py app_before_refactor.py       # optional backup
-cp -a ../PathoSeg_Refactored/. ./     # merge source files; preserves data/ and runs/
+cd PathoSeg_Refactored
+```
 
+If you already have the project folder on your GPU server, simply `cd` into that folder instead. Run all commands below from the directory containing `app.py`.
+
+### 2. Activate the Python environment
+
+The project was developed with a **Python 3.8 Conda environment** and a compatible existing PyTorch/torchvision installation. It requires PyTorch, torchvision, NumPy, Pillow, Streamlit, and other dependencies listed in `requirements.txt`.
+
+On the original GPU server:
+
+```bash
 conda activate segmentation
-python -m pip install 'streamlit==1.40.1'  # skip if already installed
-python -m pytest -q
-CUDA_VISIBLE_DEVICES=6 python -m streamlit run app.py --server.address 127.0.0.1 --server.port 8501
+python -m pip install -r requirements_gui.txt
 ```
 
-Run **`python -m pytest -q`** in the environment and check for failures before class. The code was syntactically compiled and 21 tests passed in the packaging environment, but **the complete Streamlit GUI was not launched there** because Streamlit was unavailable. Your GPU/legacy-PyTorch environment also needs a real run.
+For a new environment, install a **matching PyTorch + torchvision pair** for your hardware first, then install dependencies from `requirements.txt`. The repository does not pin the CUDA-specific PyTorch build. Python 3.8 also requires compatible package versions (see requirements files).
 
-On a laptop connected to the GPU server, use SSH port forwarding to `http://localhost:8501`. The app binds to loopback intentionally. Do not expose this prototype publicly: it has no user authentication and supports file uploads and training jobs.
+### 3. Check model files
 
-If you prefer to keep a separate folder, copy or link your `data/` and `runs/` directories into this project root and launch from the new root. A merge into the existing folder is simplest.
-
-## 3. Class demonstration flow
-
-1. **Segmentation:** choose `runs/initial20/best.pt`; upload one held-out pathology image; inspect original, mask, and overlay; download its mask.
-2. **Fine-Tuning:** upload a ZIP with `images/` and `masks/` folders (or select local BCSS training set); fine-tune from the initial checkpoint on **100 patches for 1 epoch**. Optional validation images can select a `best.pt`. Without validation, use `last.pt`.
-3. **Evaluation:** upload a *different* held-out test ZIP (e.g. 50 patches); select both checkpoints; compare mean and per-class Dice/IoU and download CSV or JSON.
-4. **Batch Processing:** upload a ZIP of unlabeled H&E patches; download masks and overlays in one ZIP.
-
-To prepare classroom ZIPs from existing local images:
-
-```bash
-python scripts/make_demo_zips.py --data data/bcss_demo --out demo_uploads
-```
-
-**Dataset ZIP structure** (training/validation/test):
+Place locally trained, trusted checkpoints under `runs/`, for example:
 
 ```text
-training.zip
-  images/patch001.png
-  images/patch002.png
-  masks/patch001.png
-  masks/patch002.png
+runs/
+├── initial20/
+│   └── best.pt
 ```
 
-- Images and their masks must have matching stems and shape 512×512.
-- Masks must contain **single-channel integer IDs**, not RGB colored overlays.
-- Select **Grouped IDs** if masks already contain PathoSeg classes `0..4` and `255` for ignored pixels. Select **Original BCSS** for raw codes `0..21`, which are mapped according to `labels.py`.
-- Test data must never update model weights; we test image-byte overlap against known training folders. This is not a substitute for patient-level separation when using new datasets.
-- With local prepared BCSS data, the initial 20 training patches are a subset of the 100 training patches, and validation/test patients were separated by `prepare_bcss.py`.
-- One epoch on 100 patches might **not** improve Dice/IoU. Show measured results, not guaranteed improvement.
+Existing `.pt` files appear automatically in the application's checkpoint selector. They must use the **ResNet18UNet** architecture and the same five-class ordering defined in `labels.py`.
 
-## 4. Design decisions for the course
+### 4. Launch the app
 
-- **UI layer**: Streamlit handles widgets and displays results; it is not responsible for ML calculations.
-- **Application service layer**: `app_services.py` handles checkpoint loading, inference, metrics, export; `upload_utils.py` validates incoming datasets.
-- **Model layer**: `model.py` defines ResNet18 U-Net. `train_worker.py` owns GPU weight updates and checkpoints.
-- **Data layer**: `dataset.py`, PNG masks, checkpoint `.pt` files, and JSON/CSV artifacts.
-- **Job process**: a worker runs outside the Streamlit rerun cycle; `pathoseg_ui/jobs.py` records its PID in `worker.pid` and monitors the existing `status.json` format. Old GUI jobs storing `pid` in `status.json` remain readable.
+On the GPU server, use the protobuf compatibility setting required by the original environment:
 
-This design corresponds to the UML software architecture, class responsibilities, and sequence diagrams prepared for BMI 530. **Some planned classes in the UML are implemented as small Python modules/functions**, which is a deliberate simplification for an educational Python application.
+```bash
+PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION=python \
+CUDA_VISIBLE_DEVICES=6 \
+python -m streamlit run app.py \
+  --server.address 127.0.0.1 \
+  --server.port 8501
+```
 
-## 5. Testing and limitations
+Open **http://localhost:8501** in the browser running on the same machine.
+
+If Streamlit runs on a remote server named `topox`, open a second terminal **on your laptop**:
+
+```bash
+ssh -N -L 8501:127.0.0.1:8501 superlc117@topox
+```
+
+Then open **http://localhost:8501** on your laptop. 
+
+## Prepare demonstration data
+
+The application accepts custom uploaded ZIPs, so the full BCSS dataset is **not required just to use the GUI**. For the existing classroom experiment, the prepared BCSS patches can be placed under:
+
+```text
+data/bcss_demo/
+├── init/images/       # 20 initialization patches
+├── init/masks/
+├── train/images/      # 100 training patches (includes the original 20)
+├── train/masks/
+├── val/images/        # 20 validation patches
+├── val/masks/
+├── test/images/       # 50 held-out test patches
+└── test/masks/
+```
+
+
+
+### Accepted ZIP layout
+
+Training, validation, and evaluation datasets require **matching image/mask filenames**:
+
+```text
+labeled_dataset.zip
+├── images/
+│   ├── sample001.png
+│   └── sample002.png
+└── masks/
+    ├── sample001.png
+    └── sample002.png
+```
+
+- Labeled uploads require **512 × 512** image/mask pairs.
+- Masks must be **single-channel integer class IDs**, not colored RGB mask previews. Lossless PNG or TIFF masks are accepted.
+- Select **Grouped PathoSeg IDs** for masks with values `0..4` and ignored pixels `255`.
+- Select **Original BCSS IDs** for masks with codes `0..21`; the application maps them using `labels.py`.
+- The app validates image/mask pairing, formats, sizes, and label values before training or evaluation.
+- Image-only ZIPs (PNG/JPEG/TIFF) are accepted for batch inference (up to 100 images).
+
+## Tissue classes
+
+The model predicts a **five-class, pixel-level mask**. These are **PathoSeg-specific groupings** of the original BCSS annotations, not the complete original 22-code taxonomy.
+
+| Predicted ID | Tissue class | Original BCSS code(s) | Display color |
+| --- | --- | --- | --- |
+| `0` | Tumor | `1`, `20` (including DCIS) | Red |
+| `1` | Stroma | `2` | Blue |
+| `2` | Immune / inflammatory | `3`, `10`, `11` | Green |
+| `3` | Necrosis / debris | `4` | Orange |
+| `4` | Other tissue | `5`, `6`, `8`, `9`, `12`–`14`, `16`–`19`, `21` | Purple |
+| `255` | Ignored / not evaluated | `0`, `7`, `15` | Not a predicted class |
+
+The complete mapping is in [`labels.py`](PathoSeg_Refactored/labels.py). **Important:** `255` is excluded from the loss and segmentation metrics; it is not a sixth tissue category.
+
+## Inital model training
+
+To reproduce the initial checkpoint from prepared data using the command line:
+
+```bash
+python train.py \
+  --data data/bcss_demo \
+  --train-split init \
+  --output runs/initial20 \
+  --epochs 10 \
+  --batch-size 2 \
+  --pretrained \
+  --skip-test
+```
+
+## Classroom experiment: fine-tuning → evaluation
+
+
+
+
+
+The GUI lets user upload a custom fine-tuning ZIP (such as `finetune80.zip`) and optionally a validation ZIP; it saves new checkpoints under `app_data/jobs/`.
+
+
+## Project organization
+
+From inside `PathoSeg_Refactored/`:
+
+```text
+app.py                          Streamlit entry point / navigation
+pathoseg_ui/pages/             Four GUI workflows
+pathoseg_ui/widgets.py         Reusable UI and model selection
+pathoseg_ui/jobs.py            Background training-process management
+pathoseg_ui/config.py          Local app output paths
+model.py                       ResNet18 U-Net network
+labels.py                      Five-class mapping and color palette
+dataset.py                     Image/mask PyTorch dataset
+preprocessing.py               Image normalization
+train.py                       CLI initial training and fine-tuning
+train_worker.py                Background fine-tuning worker
+app_services.py                Checkpoint inference, evaluation, exports
+upload_utils.py                Safe ZIP validation and ingestion
+metrics.py                     Dice/IoU calculations
+prepare_bcss.py                Optional source BCSS preparation
+scripts/make_demo_zips.py       Build uploadable demo ZIPs
+tests/                         Automated checks
+app_data/                      GUI-generated jobs and evaluation artifacts
+runs/                          CLI-trained checkpoints
+data/                          Prepared dataset patches (if present)
+```
+
+For the 5-minute class code explanation, see [`CLASSROOM_CODE_WALKTHROUGH.md`](PathoSeg_Refactored/CLASSROOM_CODE_WALKTHROUGH.md) and [`COMMENTED_CODE_TOUR.md`](PathoSeg_Refactored/COMMENTED_CODE_TOUR.md). These are located in the application folder.
+
+## Tests
+
+From the application directory:
 
 ```bash
 python -m pytest -q
 ```
 
-Tests cover five-class label mapping, patient-level prepared splits, segmentation output dimensions, Dice/IoU, safe ZIP validation, duplicate image detection, mask export, refactored module imports, and the training-worker launch/status contract.
+The tests cover label mapping, U-Net output shape, dataset preparation, Dice/IoU, upload validation, file-export behavior, modular page imports, and training-job handling. The tests do not replace real GPU and browser verification on the intended machine.
 
-Limitations: teaching prototype; no authentication, no whole-slide tiling, no interactive mask editing, no distributed job scheduler; uploads stored under `app_data/`. Segmentation results are research/demo only, not for clinical decision making. Only load locally generated, trusted checkpoints (`torch.load` on old PyTorch uses pickle).
 
-For **how to explain the code** in class, read [CLASSROOM_CODE_WALKTHROUGH.md](CLASSROOM_CODE_WALKTHROUGH.md).
+
+## References
+
+- Amgad et al. (2019), *Structured crowdsourcing enables convolutional segmentation of histology images*. [BCSS dataset repository](https://github.com/PathologyDataScience/BCSS)
+- Ronneberger, Fischer & Brox (2015), *U-Net: Convolutional Networks for Biomedical Image Segmentation*. [arXiv](https://arxiv.org/abs/1505.04597)
+- He et al. (2016), *Deep Residual Learning for Image Recognition*. [arXiv](https://arxiv.org/abs/1512.03385)
+- [Streamlit documentation](https://docs.streamlit.io/)
+
+---
+
+
