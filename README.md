@@ -6,8 +6,6 @@
 
 PathoSeg is a browser-based application for **multiclass semantic segmentation of breast cancer histopathology images**. It combines a **ResNet18 U-Net** model with a **Streamlit** interface so researchers can upload pathology patches, generate tissue masks, fine-tune a model on their own labeled images, compare checkpoints on held-out test data, and export the results—without editing training scripts.
 
-> **Research/education prototype.** PathoSeg is not validated for diagnosis or clinical decision-making. It operates on image **patches**, not entire whole-slide images (WSIs).
-
 ## Features
 
 | Workflow | What you can do | Input | Output |
@@ -225,4 +223,5 @@ The tests cover label mapping, U-Net output shape, dataset preparation, Dice/IoU
 
 ---
 
-
+## Demo dataset
+The dataset for showing class demo can be downloaded from:"https://drive.google.com/file/d/1ZQIkiRN-MCq1p_xCnDugU92IvEtZH8jp/view?usp=sharing"
